@@ -8,13 +8,13 @@ input,textarea,select{width:100%;background:#1c1c1e;border:1.5px solid transpare
 #top{position:sticky;top:0;z-index:5;background:#000;padding:max(14px,env(safe-area-inset-top)) 14px 8px;display:flex;align-items:center;gap:10px}
 #top h1{margin:0;font-size:22px;flex:1}#tabs{display:flex;gap:6px;padding:0 14px 10px;overflow-x:auto;position:sticky;top:62px;background:#000;z-index:5}
 #tabs button{flex:none}#tabs button.on{background:#fff;color:#000}
-main{padding:6px 14px 90px;max-width:760px;margin:0 auto}.card{background:#1c1c1e;border-radius:18px;padding:14px;margin-bottom:10px}.row{display:flex;align-items:center;gap:10px}
+main{padding:6px 14px 90px}.card{background:#1c1c1e;border-radius:18px;padding:14px;margin-bottom:10px}.row{display:flex;align-items:center;gap:10px}
 .mut{color:#a1a1a6;font-size:13px}.big{font-size:32px;font-weight:700}.sp{flex:1;min-width:0}
 .chart{display:flex;align-items:flex-end;gap:4px;height:140px;margin-top:12px}.col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
 .u{background:#ff9a3c;border-radius:4px 4px 1px 1px}.c{background:#fff;border-radius:1px 1px 4px 4px;margin-top:1px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#000;padding:12px 18px;border-radius:999px;font-weight:600;display:none;z-index:50}
-#sheet{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:20;display:none;align-items:flex-end}#sheet>div{background:#1c1c1e;border-radius:24px 24px 0 0;padding:18px;width:100%;max-width:760px;margin:0 auto;max-height:92vh;overflow:auto}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:20;display:none;align-items:flex-end}#sheet>div{background:#1c1c1e;border-radius:24px 24px 0 0;padding:18px;width:100%;max-height:92vh;overflow:auto}
 #sheet img{width:100%;border-radius:12px;background:#000;max-height:46vh;object-fit:contain}.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .card input,.card textarea,.card select{background:#000}
 label{display:block;margin:10px 0 4px;font-size:13px;color:#a1a1a6;font-weight:600}
@@ -44,7 +44,7 @@ async function load(){
   try{var a=await Promise.all([api('/rest/v1/orders?select=*&order=created_at.desc&limit=500'),api('/rest/v1/rpc/admin_users',{method:'POST',body:{}}),api('/rest/v1/settings?select=key,value')]);
     orders=a[0]||[];users=a[1]||[];set={};(a[2]||[]).forEach(function(r){set[r.key]=r.value});render()}
   catch(e){$('m').innerHTML='<div class="card">'+esc(e.message)+'<br><br><button class="p" id="rt">Try again</button></div>';$('rt').onclick=load}}
-function isConf(o){return o.status==='approved'}
+function isConf(o){return o.status==='approved'}function isUnc(o){return o.status==='pending'||o.status==='review'}
 function ago(d){var s=(Date.now()-new Date(d))/1000;return s<3600?Math.max(1,Math.round(s/60))+' min ago':s<86400?Math.round(s/3600)+' h ago':new Date(d).toLocaleDateString()}
 function rSales(){
   var days=[],i;for(i=13;i>=0;i--){var d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-i);days.push({d:d,c:0,u:0})}
@@ -67,14 +67,13 @@ function rOrders(){
 function nm(o){var u=users.filter(function(x){return x.id===o.user_id})[0];return u?u.username:(o.email||'').split('@')[0]}
 function rUsers(){
   var l=users.filter(function(u){return (u.username+' '+u.email).toLowerCase().indexOf(uq.toLowerCase())>=0});
-  return '<input id="uq" placeholder="Search username" value="'+esc(uq)+'" style="margin-bottom:10px">'+l.map(function(u){
+  return '<input id="uq" placeholder="Search device" value="'+esc(uq)+'" style="margin-bottom:10px">'+l.map(function(u){
     var st=u.banned?'Banned':u.unlocked?'Unlocked ('+esc(u.plan)+')':'Locked';
     return '<div class="card"><div class="row"><div class="sp"><b>'+esc(u.username)+'</b><div class="mut">'+st+' · joined '+new Date(u.created_at).toLocaleDateString()+'</div></div></div>'+
-    '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button data-ban="'+u.id+'" class="'+(u.banned?'p':'o')+'">'+(u.banned?'Unban':'Ban')+'</button><button data-pw="'+u.id+'">Reset password</button><button data-gr="'+u.id+'">Give 1 week</button></div></div>'}).join('')||'<div class="mut">No users.</div>'}
+    '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button data-ban="'+u.id+'" class="'+(u.banned?'p':'o')+'">'+(u.banned?'Unban':'Ban')+'</button><button data-gr="'+u.id+'">Give full access</button></div></div>'}).join('')||'<div class="mut">No users.</div>'}
 function rSettings(){
-  var p=set.prices||{weekly:20,full:50},a=set.announcement||{text:'',on:false},d=set.discord||{url:''},c=set.codes||{};
-  return '<div class="card"><b>Prices (pesos)</b><label>Weekly</label><input id="pw" type="number" inputmode="numeric" value="'+esc(p.weekly)+'"><label>Full access</label><input id="pf" type="number" inputmode="numeric" value="'+esc(p.full)+'"></div>'+
-  '<div class="card"><b>Discount codes</b><div class="mut">One per line: CODE weekly full on/off. Example: WARMUP20 20 39 on</div><textarea id="cd" rows="4">'+esc(Object.keys(c).map(function(k){return k+' '+c[k].w+' '+c[k].f+' '+(c[k].on===false?'off':'on')}).join('\n'))+'</textarea></div>'+
+  var p=set.prices||{full:29},a=set.announcement||{text:'',on:false},d=set.discord||{url:''},c=set.codes||{};
+  return '<div class="card"><b>Price (pesos)</b><label>Full access</label><input id="pf" type="number" inputmode="numeric" value="'+esc(p.full)+'"></div>'+
   '<div class="card"><b>Announcement</b><textarea id="an" rows="3">'+esc(a.text)+'</textarea><label>Show it</label><select id="ao"><option value="1"'+(a.on?' selected':'')+'>On</option><option value="0"'+(a.on?'':' selected')+'>Off</option></select></div>'+
   '<div class="card"><b>Discord invite link</b><input id="dc" value="'+esc(d.url)+'"></div><button class="p" id="sv" style="width:100%;min-height:52px">Save settings</button>'}
 function render(){
@@ -85,30 +84,25 @@ function bind(){
   document.querySelectorAll('[data-o]').forEach(function(b){b.onclick=function(){openO(b.dataset.o)}});
   var q=$('uq');if(q)q.oninput=function(){uq=q.value;var pos=q.selectionStart;render();var n=$('uq');n.focus();n.setSelectionRange(pos,pos)};
   document.querySelectorAll('[data-ban]').forEach(function(b){b.onclick=function(){ban(b.dataset.ban)}});
-  document.querySelectorAll('[data-pw]').forEach(function(b){b.onclick=function(){resetPw(b.dataset.pw)}});
-  document.querySelectorAll('[data-gr]').forEach(function(b){b.onclick=function(){grant(b.dataset.gr)}});
+    document.querySelectorAll('[data-gr]').forEach(function(b){b.onclick=function(){grant(b.dataset.gr)}});
   var sv=$('sv');if(sv)sv.onclick=save}
 async function act(fn,msg){try{await fn();toast(msg);await load()}catch(e){toast(e.message)}}
 function ban(id){var u=users.filter(function(x){return x.id===id})[0];if(!u)return;
-  act(function(){return u.banned?api('/rest/v1/blocked?kind=eq.user&value=eq.'+id,{method:'DELETE'}):api('/rest/v1/blocked',{method:'POST',body:{kind:'user',value:id,reason:'admin'},prefer:'resolution=ignore-duplicates'})},u.banned?'Unbanned':'Banned')}
-function resetPw(id){var pw=prompt('New password for this user (8 or more characters):');if(!pw)return;
-  act(async function(){var s=await au.refresh();var r=await fetch(SB+'/functions/v1/admin-reset',{method:'POST',headers:{apikey:SK,Authorization:'Bearer '+s.access_token,'Content-Type':'application/json'},body:JSON.stringify({user_id:id,password:pw})});var j=await r.json();if(!j.ok)throw new Error(j.why||'Failed')},'Password changed')}
-function grant(id){if(!confirm('Give this user 1 free week?'))return;
-  act(function(){return api('/rest/v1/orders',{method:'POST',body:{user_id:id,plan:'weekly',amount:0,ref_no:'GRANT-'+Date.now(),status:'pending'},prefer:'return=minimal'})},'1 week added')}
+  act(function(){return u.banned?api('/rest/v1/blocked?or=(and(kind.eq.user,value.eq.'+id+'),and(kind.eq.device,value.eq.'+(u.device_id||'none')+'))',{method:'DELETE'}):api('/rest/v1/blocked',{method:'POST',body:[{kind:'user',value:id,reason:'admin'}].concat(u.device_id?[{kind:'device',value:u.device_id,reason:'admin'}]:[]),prefer:'resolution=ignore-duplicates'})},u.banned?'Unbanned':'Banned')}
+function grant(id){if(!confirm('Give this device Full access for free?'))return;
+  act(function(){return api('/rest/v1/orders',{method:'POST',body:{user_id:id,plan:'full',amount:0,ref_no:'GRANT-'+Date.now(),status:'pending',device_id:(users.filter(function(x){return x.id===id})[0]||{}).device_id||null},prefer:'return=minimal'})},'Full access given')}
 async function openO(id){var o=orders.filter(function(x){return x.id===id})[0];if(!o)return;
-  var s=$('sb');s.innerHTML='<h2 style="margin:0">'+esc(nm(o))+' · '+peso(o.amount)+'</h2><div class="mut">'+esc(o.plan)+' · '+esc(o.ref_no)+' · '+esc(o.status)+' · '+new Date(o.created_at).toLocaleString()+'</div><div id="prf" style="margin:12px 0" class="mut">'+(o.proof_path?'Loading proof...':'No proof attached.')+'</div>'+
+  var s=$('sb');s.innerHTML='<h2 style="margin:0">'+esc(nm(o))+' · '+peso(o.amount)+'</h2><div class="mut">'+esc(o.plan)+' · '+esc(o.ref_no)+' · '+esc(o.status)+' · '+new Date(o.created_at).toLocaleString()+(o.restore_code?' \u00b7 restore '+esc(o.restore_code):'')+'</div><div id="prf" style="margin:12px 0" class="mut">'+(o.proof_path?'Loading proof...':'No proof attached.')+'</div>'+
   '<div class="g"><button class="p" id="ap">Approve</button><button id="cn">Cancel</button></div><button class="o" id="cb" style="width:100%;margin-top:8px">Cancel and ban user</button><button id="cl" style="width:100%;margin-top:8px">Close</button>';
   $('sheet').style.display='flex';
   $('cl').onclick=function(){$('sheet').style.display='none'};
-  function st(v,m,b){$('sheet').style.display='none';act(async function(){await api('/rest/v1/orders?id=eq.'+id,{method:'PATCH',body:{status:v},prefer:'return=minimal'});if(b)await api('/rest/v1/blocked',{method:'POST',body:{kind:'user',value:o.user_id,reason:'cancelled order'},prefer:'resolution=ignore-duplicates'})},m)}
+  function st(v,m,b){$('sheet').style.display='none';act(async function(){await api('/rest/v1/orders?id=eq.'+id,{method:'PATCH',body:{status:v},prefer:'return=minimal'});if(b)await api('/rest/v1/blocked',{method:'POST',body:[{kind:'user',value:o.user_id,reason:'cancelled order'}].concat(o.device_id?[{kind:'device',value:o.device_id,reason:'cancelled order'}]:[]),prefer:'resolution=ignore-duplicates'})},m)}
   $('ap').onclick=function(){st('approved','Approved')};$('cn').onclick=function(){st('cancelled','Cancelled')};$('cb').onclick=function(){if(confirm('Cancel this order and ban the user?'))st('cancelled','Cancelled and banned',true)};
   if(o.proof_path){try{var r=await api('/storage/v1/object/sign/proofs/'+o.proof_path,{method:'POST',body:{expiresIn:600}});var u=SB+'/storage/v1'+r.signedURL;
     $('prf').innerHTML='<a href="'+esc(u)+'" target="_blank" rel="noopener"><img alt="Proof" src="'+esc(u)+'"></a>'}catch(e){$('prf').textContent='Could not load proof: '+e.message}}}
 async function save(){
-  var w=parseInt($('pw').value,10),f=parseInt($('pf').value,10);if(!(w>0)||!(f>0)){toast('Enter valid prices');return}
-  var codes={},bad=false;$('cd').value.split('\n').forEach(function(l){l=l.trim();if(!l)return;var p=l.split(/\s+/);var a=parseInt(p[1],10),b=parseInt(p[2],10);if(p.length<3||!(a>0)||!(b>0)){bad=true;return}codes[p[0].toUpperCase()]={w:a,f:b,on:(p[3]||'on').toLowerCase()!=='off'}});
-  if(bad){toast('Check the codes format');return}
-  var rows=[{key:'prices',value:{weekly:w,full:f}},{key:'codes',value:codes},{key:'announcement',value:{text:$('an').value.trim(),on:$('ao').value==='1'}},{key:'discord',value:{url:$('dc').value.trim()}}];
+  var f=parseInt($('pf').value,10);if(!(f>0)){toast('Enter a valid price');return}
+  var rows=[{key:'prices',value:{full:f}},{key:'announcement',value:{text:$('an').value.trim(),on:$('ao').value==='1'}},{key:'discord',value:{url:$('dc').value.trim()}}];
   act(function(){return api('/rest/v1/settings?on_conflict=key',{method:'POST',body:rows,prefer:'resolution=merge-duplicates,return=minimal'})},'Saved')}
 document.querySelectorAll('#tabs button').forEach(function(b){b.onclick=function(){tab=b.dataset.t;render()}});
 $('x').onclick=function(){localStorage.removeItem('wa_session');boot()};
