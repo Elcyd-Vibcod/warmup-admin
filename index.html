@@ -20,7 +20,7 @@ main{padding:6px 14px 90px}.card{background:#1c1c1e;border-radius:18px;padding:1
 label{display:block;margin:10px 0 4px;font-size:13px;color:#a1a1a6;font-weight:600}
 </style></head><body>
 <div id="top"><h1>WarmUp Admin</h1><button id="x" style="display:none">Sign out</button></div>
-<div id="tabs" style="display:none"><button data-t="sales" class="on">Sales</button><button data-t="orders">Orders</button><button data-t="users">Users</button><button data-t="settings">Settings</button></div>
+<div id="tabs" style="display:none"><button data-t="sales" class="on">Sales</button><button data-t="orders">Orders</button><button data-t="users">Users</button><button data-t="codes">Codes</button><button data-t="settings">Settings</button></div>
 <main id="m">Loading...</main><div id="toast" role="status"></div>
 <div id="sheet"><div id="sb"></div></div>
 <script>
@@ -44,7 +44,8 @@ async function load(){
   try{var a=await Promise.all([api('/rest/v1/orders?select=*&order=created_at.desc&limit=500'),api('/rest/v1/rpc/admin_users',{method:'POST',body:{}}),api('/rest/v1/settings?select=key,value')]);
     orders=a[0]||[];users=a[1]||[];set={};(a[2]||[]).forEach(function(r){set[r.key]=r.value});render()}
   catch(e){$('m').innerHTML='<div class="card">'+esc(e.message)+'<br><br><button class="p" id="rt">Try again</button></div>';$('rt').onclick=load}}
-function isConf(o){return o.status==='approved'}function isUnc(o){return o.status==='pending'||o.status==='review'}
+function isConf(o){return o.status==='approved'}
+function real(o){return (o.ref_no||'').indexOf('CODE-')!==0}function isUnc(o){return o.status==='pending'||o.status==='review'}
 function ago(d){var s=(Date.now()-new Date(d))/1000;return s<3600?Math.max(1,Math.round(s/60))+' min ago':s<86400?Math.round(s/3600)+' h ago':new Date(d).toLocaleDateString()}
 function rSales(){
   var days=[],i;for(i=13;i>=0;i--){var d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-i);days.push({d:d,c:0,u:0})}
@@ -52,7 +53,7 @@ function rSales(){
     days.forEach(function(x){if(x.d.getTime()===t.getTime()){if(isConf(o))x.c+=o.amount;else x.u+=o.amount}})});
   var mx=Math.max.apply(null,days.map(function(x){return x.c+x.u}).concat([1])),tc=0,tu=0;days.forEach(function(x){tc+=x.c;tu+=x.u});
   var bars=days.map(function(x){return '<div class="col"><div class="u" style="height:'+Math.round(x.u/mx*120)+'px"></div><div class="c" style="height:'+Math.round(x.c/mx*120)+'px"></div></div>'}).join('');
-  var rv=orders.filter(function(o){return o.status==='review'}).length,pd=orders.filter(function(o){return o.status==='pending'&&o.plan!=='trial'}).length,
+  var rv=orders.filter(function(o){return o.status==='review'&&real(o)}).length,pd=orders.filter(function(o){return o.status==='pending'&&o.plan!=='trial'&&real(o)}).length,
   act=users.filter(function(u){return u.unlocked&&!u.banned}).length;
   return '<div class="card"><div class="mut">Sales, last 14 days</div><div class="big">'+peso(tc)+'</div><div class="mut" style="color:#ff9a3c">'+peso(tu)+' unconfirmed</div><div class="chart">'+bars+'</div>'+
   '<div class="mut" style="margin-top:10px"><span class="dot" style="background:#fff"></span>Confirmed (approved) <span class="dot" style="background:#ff9a3c;margin-left:12px"></span>Unconfirmed (pending or in review)</div></div>'+
@@ -60,11 +61,15 @@ function rSales(){
   '<div class="card"><div class="mut">Unlocked users</div><div class="big">'+act+'</div></div><div class="card"><div class="mut">All users</div><div class="big">'+users.length+'</div></div></div>'}
 function rOrders(){
   var f=[['review','In review'],['pending','Pending'],['approved','Approved'],['cancelled','Cancelled']];
-  var h='<div class="row" style="gap:6px;overflow-x:auto;margin-bottom:10px">'+f.map(function(x){var n=orders.filter(function(o){return o.status===x[0]}).length;return '<button data-of="'+x[0]+'" class="'+(of===x[0]?'p':'')+'">'+x[1]+' '+n+'</button>'}).join('')+'</div>';
-  var l=orders.filter(function(o){return o.status===of});
+  var h='<div class="row" style="gap:6px;overflow-x:auto;margin-bottom:10px">'+f.map(function(x){var n=orders.filter(function(o){return o.status===x[0]&&real(o)}).length;return '<button data-of="'+x[0]+'" class="'+(of===x[0]?'p':'')+'">'+x[1]+' '+n+'</button>'}).join('')+'</div>';
+  var l=orders.filter(function(o){return o.status===of&&real(o)});
   h+=l.length?l.map(function(o){return '<div class="card row" data-o="'+o.id+'" style="cursor:pointer"><div class="sp"><b>'+esc(nm(o))+'</b><div class="mut">'+esc(o.plan)+' · '+ago(o.created_at)+' · '+esc(o.ref_no)+'</div></div><b>'+peso(o.amount)+'</b></div>'}).join(''):'<div class="mut" style="text-align:center;padding:40px 0">Nothing here.</div>';
   return h}
 function nm(o){var u=users.filter(function(x){return x.id===o.user_id})[0];return u?u.username:(o.email||'').split('@')[0]}
+function rCodes(){
+  var l=orders.filter(function(o){return !real(o)});
+  return '<button class="p" id="gc" style="width:100%;min-height:52px">Generate a code</button><div class="mut" style="margin:10px 2px 14px">For someone stuck at the receipt: send them the code. In the app they open the plans screen, tap Restore purchase and type it. Each code works once.</div>'+
+  (l.length?l.map(function(o){var used=!!o.device_id;return '<div class="card row"><div class="sp"><b style="font-size:22px;letter-spacing:2px">'+esc(o.restore_code)+'</b><div class="mut">'+(used?'Used':'Not used yet')+' \u00b7 '+ago(o.created_at)+'</div></div>'+(used?'':'<button data-cp="'+esc(o.restore_code)+'">Copy</button><button class="o" data-dl="'+o.id+'">Delete</button>')+'</div>'}).join(''):'<div class="mut" style="text-align:center;padding:30px 0">No codes yet.</div>')}
 function rUsers(){
   var l=users.filter(function(u){return (u.username+' '+u.email).toLowerCase().indexOf(uq.toLowerCase())>=0});
   return '<input id="uq" placeholder="Search device" value="'+esc(uq)+'" style="margin-bottom:10px">'+l.map(function(u){
@@ -78,13 +83,16 @@ function rSettings(){
   '<div class="card"><b>Discord invite link</b><input id="dc" value="'+esc(d.url)+'"></div><button class="p" id="sv" style="width:100%;min-height:52px">Save settings</button>'}
 function render(){
   document.querySelectorAll('#tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.t===tab)});
-  var m=$('m');m.innerHTML=tab==='sales'?rSales():tab==='orders'?rOrders():tab==='users'?rUsers():rSettings();bind()}
+  var m=$('m');m.innerHTML=tab==='sales'?rSales():tab==='orders'?rOrders():tab==='users'?rUsers():tab==='codes'?rCodes():rSettings();bind()}
 function bind(){
   document.querySelectorAll('[data-of]').forEach(function(b){b.onclick=function(){of=b.dataset.of;render()}});
   document.querySelectorAll('[data-o]').forEach(function(b){b.onclick=function(){openO(b.dataset.o)}});
   var q=$('uq');if(q)q.oninput=function(){uq=q.value;var pos=q.selectionStart;render();var n=$('uq');n.focus();n.setSelectionRange(pos,pos)};
   document.querySelectorAll('[data-ban]').forEach(function(b){b.onclick=function(){ban(b.dataset.ban)}});
     document.querySelectorAll('[data-gr]').forEach(function(b){b.onclick=function(){grant(b.dataset.gr)}});
+  var gc=$('gc');if(gc)gc.onclick=function(){act(async function(){var s=await au.refresh();await api('/rest/v1/orders',{method:'POST',body:{user_id:s.user.id,plan:'full',amount:0,ref_no:'CODE-'+Date.now(),status:'pending'},prefer:'return=minimal'})},'Code created')};
+  document.querySelectorAll('[data-cp]').forEach(function(b){b.onclick=function(){var c=b.dataset.cp;try{navigator.clipboard.writeText(c).then(function(){toast('Copied '+c)},function(){toast(c)})}catch(e){toast(c)}}});
+  document.querySelectorAll('[data-dl]').forEach(function(b){b.onclick=function(){if(confirm('Delete this code?'))act(function(){return api('/rest/v1/orders?id=eq.'+b.dataset.dl,{method:'DELETE'})},'Deleted')}});
   var sv=$('sv');if(sv)sv.onclick=save}
 async function act(fn,msg){try{await fn();toast(msg);await load()}catch(e){toast(e.message)}}
 function ban(id){var u=users.filter(function(x){return x.id===id})[0];if(!u)return;
