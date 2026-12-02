@@ -77,9 +77,10 @@ function rUsers(){
     return '<div class="card"><div class="row"><div class="sp"><b>'+esc(u.username)+'</b><div class="mut">'+st+' · joined '+new Date(u.created_at).toLocaleDateString()+'</div></div></div>'+
     '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button data-ban="'+u.id+'" class="'+(u.banned?'p':'o')+'">'+(u.banned?'Unban':'Ban')+'</button><button data-gr="'+u.id+'">Give full access</button></div></div>'}).join('')||'<div class="mut">No users.</div>'}
 function rSettings(){
-  var p=set.prices||{full:29},a=set.announcement||{text:'',on:false},d=set.discord||{url:''},c=set.codes||{};
+  var p=set.prices||{full:29},a=set.announcement||{text:'',on:false},d=set.discord||{url:''},c=set.codes||{},up=set.update||{build:0,url:'',notes:'',force:false};
   return '<div class="card"><b>Price (pesos)</b><label>Full access</label><input id="pf" type="number" inputmode="numeric" value="'+esc(p.full)+'"></div>'+
   '<div class="card"><b>Announcement</b><textarea id="an" rows="3">'+esc(a.text)+'</textarea><label>Show it</label><select id="ao"><option value="1"'+(a.on?' selected':'')+'>On</option><option value="0"'+(a.on?'':' selected')+'>Off</option></select></div>'+
+  '<div class="card"><b>App update</b><div class="mut">Players on an older build see an "Update available" box with your link. Raise the build number only after the new APK is uploaded.</div><label>Latest build number (Settings, About shows the current one)</label><input id="ub" type="number" inputmode="numeric" value="'+esc(up.build||0)+'"><label>Download link (https)</label><input id="ul" value="'+esc(up.url||'')+'"><label>What is new</label><textarea id="un" rows="2">'+esc(up.notes||'')+'</textarea><label>Must update to keep using the app</label><select id="uf"><option value="0"'+(up.force?'':' selected')+'>No, they can skip</option><option value="1"'+(up.force?' selected':'')+'>Yes, required</option></select></div>'+
   '<div class="card"><b>Discord invite link</b><input id="dc" value="'+esc(d.url)+'"></div><button class="p" id="sv" style="width:100%;min-height:52px">Save settings</button>'}
 function render(){
   document.querySelectorAll('#tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.t===tab)});
@@ -110,7 +111,8 @@ async function openO(id){var o=orders.filter(function(x){return x.id===id})[0];i
     $('prf').innerHTML='<a href="'+esc(u)+'" target="_blank" rel="noopener"><img alt="Proof" src="'+esc(u)+'"></a>'}catch(e){$('prf').textContent='Could not load proof: '+e.message}}}
 async function save(){
   var f=parseInt($('pf').value,10);if(!(f>0)){toast('Enter a valid price');return}
-  var rows=[{key:'prices',value:{full:f}},{key:'announcement',value:{text:$('an').value.trim(),on:$('ao').value==='1'}},{key:'discord',value:{url:$('dc').value.trim()}}];
+  var rows=[{key:'prices',value:{full:f}},{key:'announcement',value:{text:$('an').value.trim(),on:$('ao').value==='1'}},{key:'discord',value:{url:$('dc').value.trim()}},{key:'update',value:{build:parseInt($('ub').value,10)||0,url:$('ul').value.trim(),notes:$('un').value.trim(),force:$('uf').value==='1'}}];
+  var uu=rows[3].value;if(uu.build>0&&!/^https:\/\//.test(uu.url)){toast('Add the https download link');return}
   act(function(){return api('/rest/v1/settings?on_conflict=key',{method:'POST',body:rows,prefer:'resolution=merge-duplicates,return=minimal'})},'Saved')}
 document.querySelectorAll('#tabs button').forEach(function(b){b.onclick=function(){tab=b.dataset.t;render()}});
 $('x').onclick=function(){localStorage.removeItem('wa_session');boot()};
