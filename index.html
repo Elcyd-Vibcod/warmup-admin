@@ -44,6 +44,7 @@ async function load(){
   try{var a=await Promise.all([api('/rest/v1/orders?select=*&order=created_at.desc&limit=500'),api('/rest/v1/rpc/admin_users',{method:'POST',body:{}}),api('/rest/v1/settings?select=key,value')]);
     orders=a[0]||[];users=a[1]||[];set={};(a[2]||[]).forEach(function(r){set[r.key]=r.value});render()}
   catch(e){$('m').innerHTML='<div class="card">'+esc(e.message)+'<br><br><button class="p" id="rt">Try again</button></div>';$('rt').onclick=load}}
+setInterval(function(){if(document.hidden||$('sheet').style.display==='flex'||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))return;if(au.session()&&$('tabs').style.display!=='none')load()},30000);
 function isConf(o){return o.status==='approved'}
 function real(o){return (o.ref_no||'').indexOf('CODE-')!==0}function isUnc(o){return o.status==='pending'||o.status==='review'}
 function ago(d){var s=(Date.now()-new Date(d))/1000;return s<3600?Math.max(1,Math.round(s/60))+' min ago':s<86400?Math.round(s/3600)+' h ago':new Date(d).toLocaleDateString()}
@@ -101,12 +102,13 @@ function ban(id){var u=users.filter(function(x){return x.id===id})[0];if(!u)retu
 function grant(id){if(!confirm('Give this device Full access for free?'))return;
   act(function(){return api('/rest/v1/orders',{method:'POST',body:{user_id:id,plan:'full',amount:0,ref_no:'GRANT-'+Date.now(),status:'pending',device_id:(users.filter(function(x){return x.id===id})[0]||{}).device_id||null},prefer:'return=minimal'})},'Full access given')}
 async function openO(id){var o=orders.filter(function(x){return x.id===id})[0];if(!o)return;
-  var s=$('sb');s.innerHTML='<h2 style="margin:0">'+esc(nm(o))+' · '+peso(o.amount)+'</h2><div class="mut">'+esc(o.plan)+' · '+esc(o.ref_no)+' · '+esc(o.status)+' · '+new Date(o.created_at).toLocaleString()+(o.restore_code?' \u00b7 restore '+esc(o.restore_code):'')+'</div><div id="prf" style="margin:12px 0" class="mut">'+(o.proof_path?'Loading proof...':'No proof attached.')+'</div>'+
+  var s=$('sb');s.innerHTML='<h2 style="margin:0">'+esc(nm(o))+' · '+peso(o.amount)+'</h2><div class="mut">'+esc(o.plan)+' · '+esc(o.ref_no)+' · '+esc(o.status)+' · '+new Date(o.created_at).toLocaleString()+(o.restore_code?' \u00b7 restore '+esc(o.restore_code):'')+'</div>'+(o.note?'<div class="card" style="margin-top:10px;border:1px solid #ff9f43">'+esc(o.note)+'</div>':'')+'<div id="rj" class="mut" style="margin-top:10px"></div><div id="prf" style="margin:12px 0" class="mut">'+(o.proof_path?'Loading proof...':'No proof attached.')+'</div>'+
   '<div class="g"><button class="p" id="ap">Approve</button><button id="cn">Cancel</button></div><button class="o" id="cb" style="width:100%;margin-top:8px">Cancel and ban user</button><button id="cl" style="width:100%;margin-top:8px">Close</button>';
   $('sheet').style.display='flex';
   $('cl').onclick=function(){$('sheet').style.display='none'};
   function st(v,m,b){$('sheet').style.display='none';act(async function(){await api('/rest/v1/orders?id=eq.'+id,{method:'PATCH',body:{status:v},prefer:'return=minimal'});if(b)await api('/rest/v1/blocked',{method:'POST',body:[{kind:'user',value:o.user_id,reason:'cancelled order'}].concat(o.device_id?[{kind:'device',value:o.device_id,reason:'cancelled order'}]:[]),prefer:'resolution=ignore-duplicates'})},m)}
   $('ap').onclick=function(){st('approved','Approved')};$('cn').onclick=function(){st('cancelled','Cancelled')};$('cb').onclick=function(){if(confirm('Cancel this order and ban the user?'))st('cancelled','Cancelled and banned',true)};
+  try{var ev=await api('/rest/v1/rate_events?select=note,at&kind=eq.reject&uid=eq.'+o.user_id+'&order=at.desc&limit=3');if(ev&&ev.length)$('rj').innerHTML='<b style="color:#fff">Why the auto-check said no:</b>'+ev.map(function(e){return '<div style="margin-top:6px">'+esc(ago(e.at))+': '+esc(e.note)+'</div>'}).join('')}catch(e){}
   if(o.proof_path){try{var r=await api('/storage/v1/object/sign/proofs/'+o.proof_path,{method:'POST',body:{expiresIn:600}});var u=SB+'/storage/v1'+r.signedURL;
     $('prf').innerHTML='<a href="'+esc(u)+'" target="_blank" rel="noopener"><img alt="Proof" src="'+esc(u)+'"></a>'}catch(e){$('prf').textContent='Could not load proof: '+e.message}}}
 async function save(){
