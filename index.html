@@ -52,14 +52,14 @@ function rSales(){
   var days=[],i;for(i=13;i>=0;i--){var d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-i);days.push({d:d,c:0,u:0})}
   var seen={},dup=0,sold=[];orders.slice().sort(function(a,b){return (isConf(b)-isConf(a))||(new Date(a.created_at)-new Date(b.created_at))}).forEach(function(o){
     if(o.plan!=='full'||o.status==='cancelled'||!(Number(o.amount)>0)||!real(o)||/^GRANT-/.test(o.ref_no||''))return;
-    if(seen['u'+o.user_id]||(o.device_id&&seen['d'+o.device_id])){dup++;return}seen['u'+o.user_id]=1;if(o.device_id)seen['d'+o.device_id]=1;sold.push(o)});
+    sold.push(o)});
   sold.forEach(function(o){var t=new Date(o.created_at);t.setHours(0,0,0,0);
     days.forEach(function(x){if(x.d.getTime()===t.getTime()){if(isConf(o))x.c+=o.amount;else x.u+=o.amount}})});
   var mx=Math.max.apply(null,days.map(function(x){return x.c+x.u}).concat([1])),tc=0,tu=0;days.forEach(function(x){tc+=x.c;tu+=x.u});
   var bars=days.map(function(x){return '<div class="col"><div class="u" style="height:'+Math.round(x.u/mx*120)+'px"></div><div class="c" style="height:'+Math.round(x.c/mx*120)+'px"></div></div>'}).join('');
   var rv=orders.filter(function(o){return o.status==='review'&&real(o)}).length,pd=orders.filter(function(o){return o.status==='pending'&&o.plan!=='trial'&&real(o)}).length,
   act=users.filter(function(u){return u.unlocked&&!u.banned}).length;
-  return '<div class="card"><div class="mut">Sales, last 14 days</div><div class="big">'+peso(tc)+'</div><div class="mut" style="color:#ff9a3c">'+peso(tu)+' unconfirmed</div><div class="mut">'+sold.length+' buyers'+(dup?' \u00b7 '+dup+' duplicate order'+(dup>1?'s':'')+' not counted':'')+' \u00b7 free codes and trials not counted</div><div class="chart">'+bars+'</div>'+
+  return '<div class="card"><div class="mut">Sales, last 14 days</div><div class="big">'+peso(tc)+'</div><div class="mut" style="color:#ff9a3c">'+peso(tu)+' unconfirmed</div><div class="mut">'+sold.length+' paid orders \u00b7 ₱0 orders, free codes and trials not counted</div><div class="chart">'+bars+'</div>'+
   '<div class="mut" style="margin-top:10px"><span class="dot" style="background:#fff"></span>Confirmed (approved) <span class="dot" style="background:#ff9a3c;margin-left:12px"></span>Unconfirmed (pending or in review)</div></div>'+
   '<div class="g"><div class="card"><div class="mut">In review</div><div class="big">'+rv+'</div></div><div class="card"><div class="mut">Pending</div><div class="big">'+pd+'</div></div>'+
   '<div class="card"><div class="mut">Unlocked users</div><div class="big">'+act+'</div></div><div class="card"><div class="mut">All users</div><div class="big">'+users.length+'</div></div></div>'}
@@ -109,10 +109,12 @@ function grant(id){if(!confirm('Give this device Full access for free?'))return;
   act(function(){return api('/rest/v1/orders',{method:'POST',body:{user_id:id,plan:'full',amount:0,ref_no:'GRANT-'+Date.now(),status:'pending',device_id:(users.filter(function(x){return x.id===id})[0]||{}).device_id||null},prefer:'return=minimal'})},'Full access given')}
 async function openO(id){var o=orders.filter(function(x){return x.id===id})[0];if(!o)return;
   var s=$('sb');s.innerHTML='<h2 style="margin:0">'+esc(nm(o))+' · '+peso(o.amount)+'</h2><div class="mut">'+esc(o.plan)+' · '+esc(o.ref_no)+' · '+esc(o.status)+' · '+new Date(o.created_at).toLocaleString()+(o.restore_code?' \u00b7 restore '+esc(o.restore_code):'')+'</div>'+(o.note?'<div class="card" style="margin-top:10px;border:1px solid #ff9f43">'+esc(o.note)+'</div>':'')+'<div id="rj" class="mut" style="margin-top:10px"></div><div id="prf" style="margin:12px 0" class="mut">'+(o.proof_path?'Loading proof...':'No proof attached.')+'</div>'+
-  '<div class="g"><button class="p" id="ap">Approve</button><button id="cn">Cancel</button></div><button class="o" id="cb" style="width:100%;margin-top:8px">Cancel and ban user</button><button id="cl" style="width:100%;margin-top:8px">Close</button>';
+  '<label>Amount received (₱). Set 0 if they did not really pay.</label><div class="row" style="gap:8px"><input id="amt" type="number" inputmode="numeric" min="0" value="'+esc(o.amount||0)+'" style="flex:1"><button id="amts">Save</button></div>'+
+  '<div class="g" style="margin-top:10px"><button class="p" id="ap">Approve</button><button id="cn">Cancel</button></div><button class="o" id="cb" style="width:100%;margin-top:8px">Cancel and ban user</button><button id="cl" style="width:100%;margin-top:8px">Close</button>';
   $('sheet').style.display='flex';
   $('cl').onclick=function(){$('sheet').style.display='none'};
   function st(v,m,b){$('sheet').style.display='none';act(async function(){await api('/rest/v1/orders?id=eq.'+id,{method:'PATCH',body:{status:v},prefer:'return=minimal'});if(b)await api('/rest/v1/blocked',{method:'POST',body:[{kind:'user',value:o.user_id,reason:'cancelled order'}].concat(o.device_id?[{kind:'device',value:o.device_id,reason:'cancelled order'}]:[]),prefer:'resolution=ignore-duplicates'})},m)}
+  $('amts').onclick=function(){var v=Math.max(0,Math.round(Number($('amt').value)||0));$('sheet').style.display='none';act(function(){return api('/rest/v1/orders?id=eq.'+id,{method:'PATCH',body:{amount:v},prefer:'return=minimal'})},'Amount set to ₱'+v)};
   $('ap').onclick=function(){st('approved','Approved')};$('cn').onclick=function(){st('cancelled','Cancelled')};$('cb').onclick=function(){if(confirm('Cancel this order and ban the user?'))st('cancelled','Cancelled and banned',true)};
   try{var ev=await api('/rest/v1/rate_events?select=note,at&kind=eq.reject&uid=eq.'+o.user_id+'&order=at.desc&limit=3');if(ev&&ev.length)$('rj').innerHTML='<b style="color:#fff">Why the auto-check said no:</b>'+ev.map(function(e){return '<div style="margin-top:6px">'+esc(ago(e.at))+': '+esc(e.note)+'</div>'}).join('')}catch(e){}
   if(o.proof_path){try{var r=await api('/storage/v1/object/sign/proofs/'+o.proof_path,{method:'POST',body:{expiresIn:600}});var u=SB+'/storage/v1'+r.signedURL;
