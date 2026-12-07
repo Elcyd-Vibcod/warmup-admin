@@ -73,10 +73,11 @@ function rCodes(){
   (l.length?l.map(function(o){var used=!!o.device_id;return '<div class="card row"><div class="sp"><b style="font-size:22px;letter-spacing:2px">'+esc(o.restore_code)+'</b><div class="mut">'+(used?'Used':'Not used yet')+' \u00b7 '+ago(o.created_at)+'</div></div>'+(used?'':'<button data-cp="'+esc(o.restore_code)+'">Copy</button><button class="o" data-dl="'+o.id+'">Delete</button>')+'</div>'}).join(''):'<div class="mut" style="text-align:center;padding:30px 0">No codes yet.</div>')}
 function rUsers(){
   var l=users.filter(function(u){return (u.username+' '+u.email).toLowerCase().indexOf(uq.toLowerCase())>=0});
-  return '<input id="uq" placeholder="Search device" value="'+esc(uq)+'" style="margin-bottom:10px">'+l.map(function(u){
-    var st=u.banned?'Banned':u.unlocked?'Unlocked ('+esc(u.plan)+')':'Locked';
-    return '<div class="card"><div class="row"><div class="sp"><b>'+esc(u.username)+'</b><div class="mut">'+st+' · joined '+new Date(u.created_at).toLocaleDateString()+'</div></div></div>'+
-    '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button data-ban="'+u.id+'" class="'+(u.banned?'p':'o')+'">'+(u.banned?'Unban':'Ban')+'</button><button data-gr="'+u.id+'">Give full access</button></div></div>'}).join('')||'<div class="mut">No users.</div>'}
+  var acc=users.filter(function(u){return !u.guest}).length;
+  return '<div class="mut" style="margin:0 2px 10px">'+acc+' accounts \u00b7 '+(users.length-acc)+' guests with orders. Passwords are stored scrambled, so nobody can read them. Use Reset password if someone forgets theirs.</div><input id="uq" placeholder="Search username" value="'+esc(uq)+'" style="margin-bottom:10px">'+l.map(function(u){
+    var st=u.banned?'Banned':u.unlocked?(u.plan==='full'?'Full access':u.plan==='trial'?'Free trial':'Unlocked ('+esc(u.plan)+')'):'No access';
+    return '<div class="card"><div class="row"><div class="sp"><b style="font-size:17px">'+(u.guest?'':'@')+esc(u.username)+'</b><div class="mut">'+st+' \u00b7 joined '+new Date(u.created_at).toLocaleDateString()+(u.last_sign_in_at?' \u00b7 last login '+ago(u.last_sign_in_at):'')+' \u00b7 '+(u.devices||0)+' of 3 devices</div></div></div>'+
+    '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button data-ban="'+u.id+'" class="'+(u.banned?'p':'o')+'">'+(u.banned?'Unban':'Ban')+'</button><button data-gr="'+u.id+'">Give full access</button>'+(u.guest?'':'<button data-pw="'+u.id+'" data-un="'+esc(u.username)+'">Reset password</button>')+'</div></div>'}).join('')||'<div class="mut">No users.</div>'}
 function rSettings(){
   var p=set.prices||{full:20},a=set.announcement||{text:'',on:false},d=set.discord||{url:''},c=set.codes||{},up=set.update||{build:0,url:'',notes:'',force:false};
   return '<div class="card"><b>Price (pesos)</b><label>Full access</label><input id="pf" type="number" inputmode="numeric" value="'+esc(p.full)+'"></div>'+
@@ -92,6 +93,8 @@ function bind(){
   var q=$('uq');if(q)q.oninput=function(){uq=q.value;var pos=q.selectionStart;render();var n=$('uq');n.focus();n.setSelectionRange(pos,pos)};
   document.querySelectorAll('[data-ban]').forEach(function(b){b.onclick=function(){ban(b.dataset.ban)}});
     document.querySelectorAll('[data-gr]').forEach(function(b){b.onclick=function(){grant(b.dataset.gr)}});
+    document.querySelectorAll('[data-pw]').forEach(function(b){b.onclick=function(){var pw=prompt('New password for @'+b.dataset.un+' (at least 8 characters):');if(pw===null)return;if(pw.length<8){toast('At least 8 characters');return}
+      act(async function(){var r=await api('/functions/v1/admin-reset-password',{method:'POST',body:{user_id:b.dataset.pw,password:pw}});if(!r||!r.ok)throw new Error((r&&r.why)||'Could not reset')},'Password changed. Tell @'+b.dataset.un+' their new password.')}});
   var gc=$('gc');if(gc)gc.onclick=function(){act(async function(){var s=await au.refresh();await api('/rest/v1/orders',{method:'POST',body:{user_id:s.user.id,plan:'full',amount:0,ref_no:'CODE-'+Date.now(),status:'pending'},prefer:'return=minimal'})},'Code created')};
   document.querySelectorAll('[data-cp]').forEach(function(b){b.onclick=function(){var c=b.dataset.cp;try{navigator.clipboard.writeText(c).then(function(){toast('Copied '+c)},function(){toast(c)})}catch(e){toast(c)}}});
   document.querySelectorAll('[data-dl]').forEach(function(b){b.onclick=function(){if(confirm('Delete this code?'))act(function(){return api('/rest/v1/orders?id=eq.'+b.dataset.dl,{method:'DELETE'})},'Deleted')}});
