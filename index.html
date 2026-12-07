@@ -50,13 +50,16 @@ function real(o){return (o.ref_no||'').indexOf('CODE-')!==0}function isUnc(o){re
 function ago(d){var s=(Date.now()-new Date(d))/1000;return s<3600?Math.max(1,Math.round(s/60))+' min ago':s<86400?Math.round(s/3600)+' h ago':new Date(d).toLocaleDateString()}
 function rSales(){
   var days=[],i;for(i=13;i>=0;i--){var d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-i);days.push({d:d,c:0,u:0})}
-  orders.forEach(function(o){if(o.plan==='trial'||o.status==='cancelled'||!o.amount)return;var t=new Date(o.created_at);t.setHours(0,0,0,0);
+  var seen={},dup=0,sold=[];orders.slice().sort(function(a,b){return (isConf(b)-isConf(a))||(new Date(a.created_at)-new Date(b.created_at))}).forEach(function(o){
+    if(o.plan!=='full'||o.status==='cancelled'||!(Number(o.amount)>0)||!real(o)||/^GRANT-/.test(o.ref_no||''))return;
+    if(seen['u'+o.user_id]||(o.device_id&&seen['d'+o.device_id])){dup++;return}seen['u'+o.user_id]=1;if(o.device_id)seen['d'+o.device_id]=1;sold.push(o)});
+  sold.forEach(function(o){var t=new Date(o.created_at);t.setHours(0,0,0,0);
     days.forEach(function(x){if(x.d.getTime()===t.getTime()){if(isConf(o))x.c+=o.amount;else x.u+=o.amount}})});
   var mx=Math.max.apply(null,days.map(function(x){return x.c+x.u}).concat([1])),tc=0,tu=0;days.forEach(function(x){tc+=x.c;tu+=x.u});
   var bars=days.map(function(x){return '<div class="col"><div class="u" style="height:'+Math.round(x.u/mx*120)+'px"></div><div class="c" style="height:'+Math.round(x.c/mx*120)+'px"></div></div>'}).join('');
   var rv=orders.filter(function(o){return o.status==='review'&&real(o)}).length,pd=orders.filter(function(o){return o.status==='pending'&&o.plan!=='trial'&&real(o)}).length,
   act=users.filter(function(u){return u.unlocked&&!u.banned}).length;
-  return '<div class="card"><div class="mut">Sales, last 14 days</div><div class="big">'+peso(tc)+'</div><div class="mut" style="color:#ff9a3c">'+peso(tu)+' unconfirmed</div><div class="chart">'+bars+'</div>'+
+  return '<div class="card"><div class="mut">Sales, last 14 days</div><div class="big">'+peso(tc)+'</div><div class="mut" style="color:#ff9a3c">'+peso(tu)+' unconfirmed</div><div class="mut">'+sold.length+' buyers'+(dup?' \u00b7 '+dup+' duplicate order'+(dup>1?'s':'')+' not counted':'')+' \u00b7 free codes and trials not counted</div><div class="chart">'+bars+'</div>'+
   '<div class="mut" style="margin-top:10px"><span class="dot" style="background:#fff"></span>Confirmed (approved) <span class="dot" style="background:#ff9a3c;margin-left:12px"></span>Unconfirmed (pending or in review)</div></div>'+
   '<div class="g"><div class="card"><div class="mut">In review</div><div class="big">'+rv+'</div></div><div class="card"><div class="mut">Pending</div><div class="big">'+pd+'</div></div>'+
   '<div class="card"><div class="mut">Unlocked users</div><div class="big">'+act+'</div></div><div class="card"><div class="mut">All users</div><div class="big">'+users.length+'</div></div></div>'}
